@@ -1,8 +1,16 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { Navigate } from "react-router-dom";
+import MovieFilters from "../components/MovieFilters.jsx";
 import SEO from "../components/SEO.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { API_BASE } from "../lib/apiBase.js";
+import {
+  filterMovies,
+  getMovieFilterOptions,
+  indexMovies,
+  splitList,
+  textOrNA,
+} from "../lib/movieFilters.js";
 import "../styles/movies.css";
 
 function formatUpdatedAt(dateStr) {
@@ -25,24 +33,19 @@ function formatUpdatedAt(dateStr) {
   });
 }
 
-function splitList(value) {
-  if (!value || value === "N/A") return [];
-  return value
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-function textOrNA(value) {
-  if (!value || value === "N/A") return null;
-  return value;
-}
-
 export default function Movies() {
   const { loading: authLoading, canEdit } = useAuth();
+
+  if (authLoading) return <div className="route-loading">Loading…</div>;
+  if (!canEdit) return <Navigate to="/" replace />;
+
+  return <MovieTracker />;
+}
+
+function MovieTracker() {
   const [movies, setMovies] = useState([]);
-  const [state, setState] = useState("loading"); // loading | ok | logged_out | error | empty
-  const [filter, setFilter] = useState("watched");
+  const [state, setState] = useState("loading"); // loading | ok | logged_out | error
+  const [filters, setFilters] = useState({});
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("updated_desc");
   const [imdbInput, setImdbInput] = useState("");
@@ -74,20 +77,12 @@ export default function Movies() {
     const data = await res.json();
     const list = data.movies || [];
     setMovies(list);
-    setState(list.length === 0 ? "empty" : "ok");
+    setState("ok");
   }, []);
 
   useEffect(() => {
-    if (canEdit) loadMovies();
-  }, [loadMovies, canEdit]);
-
-  if (authLoading) {
-    return <div className="route-loading">Loading…</div>;
-  }
-
-  if (!canEdit) {
-    return <Navigate to="/" replace />;
-  }
+    loadMovies();
+  }, [loadMovies]);
 
   const isImdbId = (v) => /^tt\d{7,8}$/.test(v);
 
@@ -117,18 +112,13 @@ export default function Movies() {
     return () => clearTimeout(t);
   }, [imdbInput]);
 
+  const indexedMovies = useMemo(() => indexMovies(movies), [movies]);
+  const filterOptions = useMemo(
+    () => getMovieFilterOptions(indexedMovies),
+    [indexedMovies]
+  );
   const visible = useMemo(() => {
-    let result = movies.filter((m) => m.status === filter);
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter((m) => {
-        const t = m.imdb || {};
-        const title = (t.Title || m.imdbId || "").toLowerCase();
-        const genres = (t.Genre || "").toLowerCase();
-        return title.includes(q) || genres.includes(q);
-      });
-    }
-    const sorted = [...result];
+    const sorted = filterMovies(indexedMovies, filters, search);
     switch (sort) {
       case "title_asc":
         sorted.sort((a, b) =>
@@ -167,7 +157,16 @@ export default function Movies() {
         });
     }
     return sorted;
-  }, [movies, filter, search, sort]);
+  }, [indexedMovies, filters, search, sort]);
+
+  const changeFilter = (key, value) => {
+    setFilters((previous) => ({ ...previous, [key]: value }));
+  };
+
+  const clearFilters = () => {
+    setFilters({});
+    setSearch("");
+  };
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -383,51 +382,23 @@ export default function Movies() {
         {formMsg.text}
       </p>
 
-      <div className="toolbar">
-        <div className="search-wrap">
-          <svg viewBox="0 0 24 24" fill="none" strokeWidth="2">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M21 21l-4.3-4.3" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Search your collection…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="filter-group">
-          {[
-            { key: "watched", label: "Watched" },
-            { key: "not_seen", label: "Not seen" },
-          ].map((f) => (
-            <button
-              key={f.key}
-              className={"filter-chip" + (filter === f.key ? " active" : "")}
-              onClick={() => setFilter(f.key)}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <select
-          className="sort-select"
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-        >
-          <option value="updated_desc">Recently updated</option>
-          <option value="title_asc">Title A–Z</option>
-          <option value="year_desc">Newest release</option>
-          <option value="year_asc">Oldest release</option>
-          <option value="rating_desc">Highest rated</option>
-        </select>
-      </div>
+      {movies.length > 0 && (
+        <MovieFilters
+          filters={filters}
+          options={filterOptions}
+          onFilterChange={changeFilter}
+          search={search}
+          onSearchChange={setSearch}
+          sort={sort}
+          onSortChange={setSort}
+          onClear={clearFilters}
+        />
+      )}
 
-      {state === "ok" && (
-        <p className="results-meta">
+      {state === "ok" && movies.length > 0 && (
+        <p className="results-meta" role="status">
           Showing <strong>{visible.length}</strong> of{" "}
-          <strong>{movies.length}</strong> movie
-          {movies.length === 1 ? "" : "s"}
+          <strong>{movies.length}</strong> {movies.length === 1 ? "title" : "titles"}
         </p>
       )}
 
@@ -456,16 +427,16 @@ export default function Movies() {
             <p>Couldn't reach the server. Check your connection and try again.</p>
           </li>
         )}
-        {state === "empty" && (
+        {state === "ok" && movies.length === 0 && (
           <li className="empty-state">
             <h3>Nothing here yet</h3>
             <p>Add a movie above using its IMDb ID to start building your collection.</p>
           </li>
         )}
-        {state === "ok" && visible.length === 0 && (
+        {state === "ok" && movies.length > 0 && visible.length === 0 && (
           <li className="empty-state">
             <h3>No matches</h3>
-            <p>Nothing matches that search or filter. Try clearing it.</p>
+            <p>Try changing your search or filters.</p>
           </li>
         )}
 
@@ -477,7 +448,8 @@ export default function Movies() {
             const rating = parseFloat(t.imdbRating);
             const genres = splitList(t.Genre).slice(0, 3);
             const poster = textOrNA(t.Poster);
-            const year = t.Year;
+            const year = textOrNA(t.Year);
+            const type = textOrNA(t.Type);
             return (
               <li className="movie-card" key={m.imdbId}>
                 <div className="poster-wrap">
@@ -499,6 +471,12 @@ export default function Movies() {
                   <h3 className="card-title">{title}</h3>
                   <div className="card-meta">
                     {year ? <span>{year}</span> : <span>{m.imdbId}</span>}
+                    {type && (
+                      <>
+                        <span className="dot">·</span>
+                        <span className="movie-card-type">{type}</span>
+                      </>
+                    )}
                     {runtime && (
                       <>
                         <span className="dot">·</span>

@@ -128,7 +128,9 @@ export default function MovieFilters({
             <option value="title_asc">Title A–Z</option>
             <option value="year_desc">Newest release</option>
             <option value="year_asc">Oldest release</option>
-            <option value="rating_desc">Highest rated</option>
+            <option value="rating_desc">Highest IMDb rating</option>
+            <option value="rank_desc">Rank (high to low)</option>
+            <option value="rank_asc">Rank (low to high)</option>
           </select>
         </div>
       </div>

@@ -519,6 +519,12 @@
 .movies-section .movie-card-type {
   text-transform: capitalize;
 }
+.movies-section .card-rank {
+  align-self: flex-start;
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 700;
+}
 .movies-section .genre-tags {
   display: flex;
   gap: 5px;
@@ -627,10 +633,16 @@
   border-radius: 14px;
   width: 100%;
   max-width: 680px;
+  max-height: 100%;
   box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.45);
   position: relative;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 80px;
   color: var(--text);
+}
+:root[data-theme="dark"] .movie-edit-modal {
+  color-scheme: dark;
 }
 .modal-close {
   position: absolute;
@@ -709,6 +721,29 @@
 .modal-rating-row .vote-count {
   font-size: 10.5px;
   color: var(--text-muted);
+}
+.modal-personal-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.modal-personal-rating select {
+  min-height: 38px;
+  max-width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-alt);
+  color: var(--text);
+  font: inherit;
+}
+.modal-personal-rating select:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
 }
 .modal-genres {
   display: flex;
@@ -824,10 +859,17 @@
   margin-bottom: 14px;
 }
 .modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   justify-content: space-between;
   align-items: center;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
 }
 .modal-actions-right {
   display: flex;
@@ -885,5 +927,14 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
+  }
+  .modal-personal-rating {
+    justify-content: center;
+  }
+  .modal-actions {
+    padding-inline: 12px;
+  }
+  .modal-actions button {
+    padding-inline: 10px;
   }
 }

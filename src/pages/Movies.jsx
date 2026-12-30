@@ -11,7 +11,14 @@ import {
   splitList,
   textOrNA,
 } from "../lib/movieFilters.js";
+import {
+  getMovieRank,
+  getPersonalRating,
+  getRoundedImdbRating,
+} from "../lib/movieRatings.js";
 import "../styles/movies.css";
+
+const PERSONAL_RATING_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 function formatUpdatedAt(dateStr) {
   if (!dateStr) return null;
@@ -56,6 +63,7 @@ function MovieTracker() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [editImdbId, setEditImdbId] = useState(null);
   const [editStatus, setEditStatus] = useState("not_seen");
+  const [editRating, setEditRating] = useState(null);
   const [editComment, setEditComment] = useState("");
   const [editUpdatedAt, setEditUpdatedAt] = useState("");
   const [saving, setSaving] = useState(false);
@@ -146,6 +154,12 @@ function MovieTracker() {
             (parseFloat(a.imdb?.imdbRating) || 0)
         );
         break;
+      case "rank_desc":
+        sorted.sort((a, b) => (getMovieRank(b) ?? 0) - (getMovieRank(a) ?? 0));
+        break;
+      case "rank_asc":
+        sorted.sort((a, b) => (getMovieRank(a) ?? 11) - (getMovieRank(b) ?? 11));
+        break;
       default:
         sorted.sort((a, b) => {
           const ka = a.updated_at || a.created_at || "";
@@ -212,6 +226,7 @@ function MovieTracker() {
   const openEdit = (movie) => {
     setEditImdbId(movie.imdbId);
     setEditStatus(movie.status || "not_seen");
+    setEditRating(getPersonalRating(movie));
     setEditComment(movie.comment || "");
     setEditUpdatedAt(
       movie.updated_at
@@ -223,9 +238,12 @@ function MovieTracker() {
   const closeEdit = useCallback(() => setEditImdbId(null), []);
 
   const saveEdit = async () => {
-    if (!editImdbId) return;
+    if (!editing || saving || deleting) return;
     setSaving(true);
     const payload = { status: editStatus, comment: editComment };
+    if (editRating !== getPersonalRating(editing)) {
+      payload.personalRating = editRating;
+    }
     if (editUpdatedAt) {
       const d = new Date(editUpdatedAt);
       if (!isNaN(d)) payload.updated_at = d.toISOString();
@@ -246,12 +264,7 @@ function MovieTracker() {
         setMovies((prev) =>
           prev.map((m) =>
             String(m.imdbId) === String(editImdbId)
-              ? {
-                  ...m,
-                  status: editStatus,
-                  comment: editComment,
-                  updated_at: payload.updated_at || m.updated_at,
-                }
+              ? { ...m, ...payload }
               : m
           )
         );
@@ -267,7 +280,7 @@ function MovieTracker() {
   };
 
   const handleDelete = async () => {
-    if (!editImdbId) return;
+    if (!editImdbId || saving || deleting) return;
     if (!window.confirm("Delete this movie from your collection?")) return;
     setDeleting(true);
     try {
@@ -446,6 +459,7 @@ function MovieTracker() {
             const title = t.Title || m.imdbId;
             const runtime = textOrNA(t.Runtime);
             const rating = parseFloat(t.imdbRating);
+            const rank = getMovieRank(m);
             const genres = splitList(t.Genre).slice(0, 3);
             const poster = textOrNA(t.Poster);
             const year = textOrNA(t.Year);
@@ -464,7 +478,7 @@ function MovieTracker() {
                     {m.status === "watched" ? "Watched" : "Not seen"}
                   </span>
                   {rating && (
-                    <span className="rating-pill">★ {rating.toFixed(1)}</span>
+                    <span className="rating-pill">IMDb {rating.toFixed(1)}</span>
                   )}
                 </div>
                 <div className="card-body">
@@ -484,6 +498,7 @@ function MovieTracker() {
                       </>
                     )}
                   </div>
+                  {rank !== null && <span className="card-rank">Rank {rank}/10</span>}
                   {genres.length > 0 && (
                     <div className="genre-tags">
                       {genres.map((g) => (
@@ -518,7 +533,12 @@ function MovieTracker() {
             <button type="button" className="modal-close" onClick={closeEdit}>
               ×
             </button>
-            <MovieModalBody movie={editing} />
+            <MovieModalBody
+              movie={editing}
+              ratingValue={editRating}
+              onRatingChange={setEditRating}
+              ratingDisabled={saving || deleting}
+            />
             <div className="modal-edit-section">
               <label>Status</label>
               <div className="status-options">
@@ -555,32 +575,32 @@ function MovieTracker() {
                   <strong>{formatUpdatedAt(editing.updated_at)}</strong>
                 </p>
               )}
-              <div className="modal-actions">
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn-delete"
+                onClick={handleDelete}
+                disabled={saving || deleting}
+              >
+                {deleting ? "Deleting…" : "Delete"}
+              </button>
+              <div className="modal-actions-right">
                 <button
                   type="button"
-                  className="btn-delete"
-                  onClick={handleDelete}
-                  disabled={deleting}
+                  className="btn-cancel"
+                  onClick={closeEdit}
                 >
-                  {deleting ? "Deleting…" : "Delete"}
+                  Cancel
                 </button>
-                <div className="modal-actions-right">
-                  <button
-                    type="button"
-                    className="btn-cancel"
-                    onClick={closeEdit}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-save"
-                    onClick={saveEdit}
-                    disabled={saving}
-                  >
-                    {saving ? "Saving…" : "Save changes"}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="btn-save"
+                  onClick={saveEdit}
+                  disabled={saving || deleting}
+                >
+                  {saving ? "Saving…" : "Save changes"}
+                </button>
               </div>
             </div>
           </div>
@@ -590,11 +610,12 @@ function MovieTracker() {
   );
 }
 
-function MovieModalBody({ movie }) {
+function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) {
   const t = movie.imdb || {};
   const runtime = textOrNA(t.Runtime);
   const poster = textOrNA(t.Poster);
   const rating = parseFloat(t.imdbRating);
+  const defaultRating = getRoundedImdbRating(movie);
   const votes = textOrNA(t.imdbVotes);
   const year = textOrNA(t.Year);
   const genres = splitList(t.Genre);
@@ -661,7 +682,7 @@ function MovieModalBody({ movie }) {
           </div>
           {rating && (
             <div className="modal-rating-row">
-              <span className="rating-num">★ {rating.toFixed(1)}</span>
+              <span className="rating-num">IMDb {rating.toFixed(1)}</span>
               {votes && (
                 <span className="vote-count">
                   ({votes.replace(/,/g, "")} votes)
@@ -669,6 +690,26 @@ function MovieModalBody({ movie }) {
               )}
             </div>
           )}
+          <div className="modal-personal-rating">
+            <label htmlFor="movie-personal-rating">Your rating</label>
+            <select
+              id="movie-personal-rating"
+              value={ratingValue ?? ""}
+              onChange={(e) =>
+                onRatingChange(e.target.value ? Number(e.target.value) : null)
+              }
+              disabled={ratingDisabled}
+            >
+              <option value="">
+                {defaultRating === null ? "Unrated" : `IMDb default · ${defaultRating}/10`}
+              </option>
+              {PERSONAL_RATING_OPTIONS.map((score) => (
+                <option key={score} value={score}>
+                  {score}/10
+                </option>
+              ))}
+            </select>
+          </div>
           {genres.length > 0 && (
             <div className="modal-genres">
               {genres.map((g) => (

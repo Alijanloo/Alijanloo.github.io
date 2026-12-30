@@ -1,12 +1,16 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Navigate } from "react-router-dom";
-import MovieFilters from "../components/MovieFilters.jsx";
+import MovieFilters, {
+  getMovieFilterLabel,
+  getMovieFilterOptionLabel,
+} from "../components/MovieFilters.jsx";
 import SEO from "../components/SEO.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { API_BASE } from "../lib/apiBase.js";
 import {
   filterMovies,
   getMovieFilterOptions,
+  getMovieFilterValues,
   indexMovies,
   splitList,
   textOrNA,
@@ -19,6 +23,11 @@ import {
 import "../styles/movies.css";
 
 const PERSONAL_RATING_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+function editDateValue(dateStr) {
+  const date = new Date(dateStr || "");
+  return isNaN(date) ? "" : date.toISOString().slice(0, 16);
+}
 
 function formatUpdatedAt(dateStr) {
   if (!dateStr) return null;
@@ -68,6 +77,7 @@ function MovieTracker() {
   const [editUpdatedAt, setEditUpdatedAt] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const resultsRef = useRef(null);
 
   const loadMovies = useCallback(async () => {
     setState("loading");
@@ -228,11 +238,7 @@ function MovieTracker() {
     setEditStatus(movie.status || "not_seen");
     setEditRating(getPersonalRating(movie));
     setEditComment(movie.comment || "");
-    setEditUpdatedAt(
-      movie.updated_at
-        ? new Date(movie.updated_at).toISOString().slice(0, 16)
-        : ""
-    );
+    setEditUpdatedAt(editDateValue(movie.updated_at));
   };
 
   const closeEdit = useCallback(() => setEditImdbId(null), []);
@@ -312,6 +318,23 @@ function MovieTracker() {
   }, [closeEdit]);
 
   const editing = movies.find((m) => String(m.imdbId) === String(editImdbId));
+
+  const applyDetailFilter = (key, value) => {
+    if (!editing || saving || deleting) return;
+    const hasEdits =
+      editStatus !== (editing.status || "not_seen") ||
+      editRating !== getPersonalRating(editing) ||
+      editComment !== (editing.comment || "") ||
+      editUpdatedAt !== editDateValue(editing.updated_at);
+    if (hasEdits && !window.confirm("Apply this filter and discard your unsaved changes?")) {
+      return;
+    }
+
+    changeFilter(key, value);
+    closeEdit();
+    resultsRef.current?.focus({ preventScroll: true });
+    resultsRef.current?.scrollIntoView({ block: "start" });
+  };
 
   return (
     <section className="movies-section">
@@ -409,7 +432,7 @@ function MovieTracker() {
       )}
 
       {state === "ok" && movies.length > 0 && (
-        <p className="results-meta" role="status">
+        <p className="results-meta" role="status" tabIndex={-1} ref={resultsRef}>
           Showing <strong>{visible.length}</strong> of{" "}
           <strong>{movies.length}</strong> {movies.length === 1 ? "title" : "titles"}
         </p>
@@ -537,7 +560,8 @@ function MovieTracker() {
               movie={editing}
               ratingValue={editRating}
               onRatingChange={setEditRating}
-              ratingDisabled={saving || deleting}
+              busy={saving || deleting}
+              onFilter={applyDetailFilter}
             />
             <div className="modal-edit-section">
               <label>Status</label>
@@ -610,7 +634,7 @@ function MovieTracker() {
   );
 }
 
-function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) {
+function MovieModalBody({ movie, ratingValue, onRatingChange, busy, onFilter }) {
   const t = movie.imdb || {};
   const runtime = textOrNA(t.Runtime);
   const poster = textOrNA(t.Poster);
@@ -618,14 +642,10 @@ function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) 
   const defaultRating = getRoundedImdbRating(movie);
   const votes = textOrNA(t.imdbVotes);
   const year = textOrNA(t.Year);
-  const genres = splitList(t.Genre);
-  const type = textOrNA(t.Type);
-  const directors = textOrNA(t.Director);
-  const writers = textOrNA(t.Writer);
-  const actors = textOrNA(t.Actors);
-  const country = textOrNA(t.Country);
-  const language = textOrNA(t.Language);
-  const rated = textOrNA(t.Rated);
+  const facets = getMovieFilterValues(movie);
+  const [type] = facets.type;
+  const [releaseYear] = facets.year;
+  const statusLabel = movie.status && getMovieFilterOptionLabel("status", movie.status);
   const released = textOrNA(t.Released);
   const awards = textOrNA(t.Awards);
   const metascore = textOrNA(t.Metascore);
@@ -634,25 +654,54 @@ function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) 
     (r) => r.Value && r.Value !== "N/A"
   );
 
-  const typeLabel = type
-    ? type.replace(/([A-Z])/g, " $1").trim()
+  const filterButton = (key, value, label = value, className = "") => {
+    if (!value) return label;
+    const name = getMovieFilterLabel(key).toLowerCase();
+    const filterLabel = getMovieFilterOptionLabel(key, value);
+    const hint = `Filter by ${name}: ${filterLabel}`;
+
+    return (
+      <button
+        key={value}
+        type="button"
+        className={`modal-filter-value ${className}`}
+        aria-label={hint}
+        title={hint}
+        disabled={busy}
+        onClick={() => onFilter(key, value)}
+      >
+        {label}
+      </button>
+    );
+  };
+
+  const filterValues = (key) =>
+    facets[key].length > 0 && (
+      <span className="modal-filter-values">
+        {[...new Set(facets[key])].map((value) => filterButton(key, value))}
+      </span>
+    );
+
+  const imdbThreshold = Number.isFinite(rating) && rating >= 1 && rating <= 10
+    ? String(rating)
     : null;
-
-  const crew = [];
-  if (directors) crew.push(["Director", directors]);
-  if (writers) crew.push(["Writer", writers]);
-  if (actors) crew.push(["Actors", actors]);
-
-  const details = [];
-  if (rated) details.push(["Rated", rated]);
-  if (released) details.push(["Released", released]);
-  if (year) details.push(["Year", year]);
-  if (runtime) details.push(["Runtime", runtime]);
-  if (country) details.push(["Country", country]);
-  if (language) details.push(["Language", language]);
-  if (metascore) details.push(["Metascore", metascore]);
-  if (boxOffice) details.push(["Box Office", boxOffice]);
-  if (typeLabel) details.push(["Type", typeLabel]);
+  const typeLabel = type && getMovieFilterOptionLabel("type", type);
+  const crew = [
+    ["Director", filterValues("director")],
+    ["Writer", filterValues("writer")],
+    ["Actors", filterValues("cast")],
+  ].filter(([, value]) => value);
+  const details = [
+    ["Rated", filterValues("certification")],
+    ["Released", released],
+    ["Year", filterButton("year", releaseYear, year)],
+    ["Runtime", runtime],
+    ["Country", filterValues("country")],
+    ["Language", filterValues("language")],
+    ["Metascore", metascore],
+    ["Box Office", boxOffice],
+    ["Type", filterButton("type", type, typeLabel)],
+  ].filter(([, value]) => value);
 
   return (
     <>
@@ -665,12 +714,15 @@ function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) 
           )}
         </div>
         <div className="modal-header-info">
-          {typeLabel && (
-            <span className="modal-type-badge">{typeLabel}</span>
+          {(typeLabel || statusLabel) && (
+            <div className="modal-header-filters">
+              {filterButton("type", type, typeLabel, "modal-type-badge")}
+              {statusLabel && filterButton("status", movie.status, statusLabel, "modal-status-filter")}
+            </div>
           )}
           <h2>{t.Title || movie.imdbId}</h2>
           <div className="modal-meta-line">
-            {year && <span>{year}</span>}
+            {year && <span>{filterButton("year", releaseYear, year)}</span>}
             {runtime && (
               <>
                 <span className="dot">·</span>
@@ -682,7 +734,9 @@ function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) 
           </div>
           {rating && (
             <div className="modal-rating-row">
-              <span className="rating-num">IMDb {rating.toFixed(1)}</span>
+              <span className="rating-num">
+                {filterButton("rating", imdbThreshold, `IMDb ${rating.toFixed(1)}`)}
+              </span>
               {votes && (
                 <span className="vote-count">
                   ({votes.replace(/,/g, "")} votes)
@@ -698,7 +752,7 @@ function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) 
               onChange={(e) =>
                 onRatingChange(e.target.value ? Number(e.target.value) : null)
               }
-              disabled={ratingDisabled}
+              disabled={busy}
             >
               <option value="">
                 {defaultRating === null ? "Unrated" : `IMDb default · ${defaultRating}/10`}
@@ -710,13 +764,11 @@ function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) 
               ))}
             </select>
           </div>
-          {genres.length > 0 && (
+          {facets.genre.length > 0 && (
             <div className="modal-genres">
-              {genres.map((g) => (
-                <span className="genre-tag" key={g}>
-                  {g}
-                </span>
-              ))}
+              {[...new Set(facets.genre)].map((genre) =>
+                filterButton("genre", genre, genre, "genre-tag")
+              )}
             </div>
           )}
         </div>
@@ -749,7 +801,11 @@ function MovieModalBody({ movie, ratingValue, onRatingChange, ratingDisabled }) 
               {ratings.map((r) => (
                 <div className="modal-detail-item" key={r.Source}>
                   <span className="modal-detail-label">{r.Source}</span>
-                  <span className="modal-detail-value">{r.Value}</span>
+                  <span className="modal-detail-value">
+                    {r.Source === "Internet Movie Database"
+                      ? filterButton("rating", imdbThreshold, r.Value)
+                      : r.Value}
+                  </span>
                 </div>
               ))}
             </div>

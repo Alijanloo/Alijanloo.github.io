@@ -406,6 +406,7 @@
   }
 }
 .movies-section .results-meta {
+  scroll-margin-top: 24px;
   font-size: 13px;
   color: var(--muted);
   margin-bottom: 18px;
@@ -686,15 +687,62 @@
   margin: 0 0 6px;
   color: var(--heading);
 }
-.modal-type-badge {
-  display: inline-block;
-  font-size: 9px;
-  text-transform: uppercase;
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  padding: 2px 7px;
-  border-radius: 999px;
+.modal-filter-value {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.modal-filter-value:not(:disabled):hover {
+  color: var(--accent-2);
+}
+.modal-filter-value:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+.modal-filter-value:disabled {
+  cursor: default;
+}
+.modal-header-filters,
+.modal-filter-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.modal-header-filters {
   margin-bottom: 8px;
+}
+.modal-header-filters .modal-filter-value,
+.modal-filter-values .modal-filter-value {
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-alt);
+  text-decoration: none;
+}
+.modal-header-filters .modal-filter-value {
+  font-size: 10px;
+  font-weight: 600;
+}
+.modal-header-filters .modal-type-badge {
+  color: var(--accent);
+  border-color: var(--accent);
+  text-transform: uppercase;
+}
+.modal-status-filter {
+  color: var(--text-muted);
+}
+.modal-header-filters .modal-filter-value:not(:disabled):hover,
+.modal-filter-values .modal-filter-value:not(:disabled):hover,
+.modal-genres .modal-filter-value:not(:disabled):hover {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
 }
 .modal-meta-line {
   font-size: 11.5px;
@@ -752,6 +800,7 @@
   margin-top: 8px;
 }
 .modal-genres .genre-tag {
+  min-height: 26px;
   font-size: 9px;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -759,6 +808,7 @@
   border: 1px solid var(--border);
   padding: 2px 6px;
   border-radius: 999px;
+  text-decoration: none;
 }
 .modal-body {
   padding: 18px 22px;
@@ -929,6 +979,9 @@
     text-align: center;
   }
   .modal-personal-rating {
+    justify-content: center;
+  }
+  .modal-header-filters {
     justify-content: center;
   }
   .modal-actions {

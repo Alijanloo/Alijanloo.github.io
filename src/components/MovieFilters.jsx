@@ -29,7 +29,11 @@ const RATING_OPTIONS = ["5", "6", "7", "8", "9"];
 const STATUS_FIELD = { key: "status", label: "Watch status" };
 const ALL_FIELDS = [STATUS_FIELD, ...MAIN_FIELDS, ...PEOPLE_FIELDS, ...MORE_FIELDS];
 
-function optionLabel(key, value) {
+export function getMovieFilterLabel(key) {
+  return ALL_FIELDS.find((field) => field.key === key)?.label;
+}
+
+export function getMovieFilterOptionLabel(key, value) {
   if (key === "status") return STATUSES.find(([status]) => status === value)?.[1];
   if (key === "type") return value.charAt(0).toUpperCase() + value.slice(1);
   if (key === "rating") return `${value}+ / 10`;
@@ -65,11 +69,11 @@ function FilterField({ field, options, value, onChange }) {
         <select id={fieldId} value={value} onChange={(e) => onChange(key, e.target.value)}>
           <option value="">{placeholder}</option>
           {value && !options.includes(value) && (
-            <option value={value}>{optionLabel(key, value)}</option>
+            <option value={value}>{getMovieFilterOptionLabel(key, value)}</option>
           )}
           {options.map((option) => (
             <option key={option} value={option}>
-              {optionLabel(key, option)}
+              {getMovieFilterOptionLabel(key, option)}
             </option>
           ))}
         </select>
@@ -167,7 +171,7 @@ export default function MovieFilters({
       {(activeFields.length > 0 || search.trim()) && (
         <div className="movie-filter-applied" role="group" aria-label="Applied filters">
           {activeFields.map(({ key, label }) => {
-            const value = optionLabel(key, filters[key]);
+            const value = getMovieFilterOptionLabel(key, filters[key]);
             return (
               <button
                 type="button"

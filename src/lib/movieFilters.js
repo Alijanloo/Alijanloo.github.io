@@ -28,19 +28,25 @@ function normalize(value) {
     .trim();
 }
 
+export function getMovieFilterValues(movie) {
+  const imdb = movie.imdb || {};
+  const type = textOrNA(imdb.Type)?.toLowerCase();
+  const year = textOrNA(imdb.Year)?.match(/^\d{4}/)?.[0];
+  const values = {
+    type: type ? [type] : [],
+    year: year ? [year] : [],
+  };
+
+  for (const [facet, field] of Object.entries(LIST_FIELDS)) {
+    values[facet] = splitList(imdb[field]);
+  }
+  return values;
+}
+
 export function indexMovies(movies) {
   return movies.map((movie) => {
     const imdb = movie.imdb || {};
-    const type = textOrNA(imdb.Type)?.toLowerCase();
-    const year = textOrNA(imdb.Year)?.match(/^\d{4}/)?.[0];
-    const values = {
-      type: type ? [type] : [],
-      year: year ? [year] : [],
-    };
-
-    for (const [facet, field] of Object.entries(LIST_FIELDS)) {
-      values[facet] = splitList(imdb[field]);
-    }
+    const values = getMovieFilterValues(movie);
 
     return {
       movie,

@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { MOVIE_SORT_FIELDS } from "../lib/movieSort.js";
 
 const STATUSES = [
   ["", "All"],
@@ -88,8 +89,10 @@ export default function MovieFilters({
   onFilterChange,
   search,
   onSearchChange,
-  sort,
-  onSortChange,
+  sortBy,
+  onSortByChange,
+  sortOrder,
+  onSortOrderChange,
   onClear,
 }) {
   const id = useId();
@@ -125,17 +128,22 @@ export default function MovieFilters({
             />
           </span>
         </div>
-        <div className="movie-filter-field">
-          <label htmlFor={`${id}-sort`}>Sort by</label>
-          <select id={`${id}-sort`} value={sort} onChange={(e) => onSortChange(e.target.value)}>
-            <option value="updated_desc">Recently updated</option>
-            <option value="title_asc">Title A–Z</option>
-            <option value="year_desc">Newest release</option>
-            <option value="year_asc">Oldest release</option>
-            <option value="rating_desc">Highest IMDb rating</option>
-            <option value="rank_desc">Rank (high to low)</option>
-            <option value="rank_asc">Rank (low to high)</option>
-          </select>
+        <div className="movie-sort-controls">
+          <div className="movie-filter-field">
+            <label htmlFor={`${id}-sort-by`}>Sort by</label>
+            <select id={`${id}-sort-by`} value={sortBy} onChange={(e) => onSortByChange(e.target.value)}>
+              {MOVIE_SORT_FIELDS.map(({ key, label }) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="movie-filter-field">
+            <label htmlFor={`${id}-sort-order`}>Sort order</label>
+            <select id={`${id}-sort-order`} value={sortOrder} onChange={(e) => onSortOrderChange(e.target.value)}>
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
+            </select>
+          </div>
         </div>
       </div>
 

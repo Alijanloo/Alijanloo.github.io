@@ -220,6 +220,7 @@
   color-scheme: dark;
 }
 .movie-filter-top,
+.movie-sort-controls,
 .movie-filter-main,
 .movie-filter-people,
 .movie-filter-extra {
@@ -227,7 +228,10 @@
   gap: 10px 12px;
 }
 .movie-filter-top {
-  grid-template-columns: minmax(0, 1fr) minmax(155px, 0.4fr);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.72fr);
+}
+.movie-sort-controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .movie-filter-main {
   grid-template-columns: minmax(200px, 1.4fr) repeat(3, minmax(0, 1fr));
@@ -379,6 +383,9 @@
   text-underline-offset: 3px;
 }
 @container (max-width: 555px) {
+  .movie-filter-top {
+    grid-template-columns: 1fr;
+  }
   .movie-filter-main {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -390,9 +397,6 @@
   }
 }
 @container (max-width: 370px) {
-  .movie-filter-top {
-    grid-template-columns: 1fr;
-  }
   .movie-filter-main .movie-filter-field select {
     padding-inline: 8px 4px;
   }

@@ -7,6 +7,7 @@ import MovieFilters, {
 import SEO from "../components/SEO.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { API_BASE } from "../lib/apiBase.js";
+import { getWatchedAt, toDateTimeInput } from "../lib/movieDates.js";
 import {
   filterMovies,
   getMovieFilterOptions,
@@ -20,14 +21,10 @@ import {
   getPersonalRating,
   getRoundedImdbRating,
 } from "../lib/movieRatings.js";
+import { sortMovies } from "../lib/movieSort.js";
 import "../styles/movies.css";
 
 const PERSONAL_RATING_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-
-function editDateValue(dateStr) {
-  const date = new Date(dateStr || "");
-  return isNaN(date) ? "" : date.toISOString().slice(0, 16);
-}
 
 function formatUpdatedAt(dateStr) {
   if (!dateStr) return null;
@@ -63,7 +60,8 @@ function MovieTracker() {
   const [state, setState] = useState("loading"); // loading | ok | logged_out | error
   const [filters, setFilters] = useState({});
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState("updated_desc");
+  const [sortBy, setSortBy] = useState("updated");
+  const [sortOrder, setSortOrder] = useState("desc");
   const [imdbInput, setImdbInput] = useState("");
   const [formMsg, setFormMsg] = useState({ text: "", ok: false });
   const [adding, setAdding] = useState(false);
@@ -74,7 +72,7 @@ function MovieTracker() {
   const [editStatus, setEditStatus] = useState("not_seen");
   const [editRating, setEditRating] = useState(null);
   const [editComment, setEditComment] = useState("");
-  const [editUpdatedAt, setEditUpdatedAt] = useState("");
+  const [editWatchedAt, setEditWatchedAt] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const resultsRef = useRef(null);
@@ -135,53 +133,10 @@ function MovieTracker() {
     () => getMovieFilterOptions(indexedMovies),
     [indexedMovies]
   );
-  const visible = useMemo(() => {
-    const sorted = filterMovies(indexedMovies, filters, search);
-    switch (sort) {
-      case "title_asc":
-        sorted.sort((a, b) =>
-          (a.imdb?.Title || "").localeCompare(b.imdb?.Title || "")
-        );
-        break;
-      case "year_desc":
-        sorted.sort(
-          (a, b) =>
-            (parseInt(b.imdb?.Year, 10) || 0) -
-            (parseInt(a.imdb?.Year, 10) || 0)
-        );
-        break;
-      case "year_asc":
-        sorted.sort(
-          (a, b) =>
-            (parseInt(a.imdb?.Year, 10) || 0) -
-            (parseInt(b.imdb?.Year, 10) || 0)
-        );
-        break;
-      case "rating_desc":
-        sorted.sort(
-          (a, b) =>
-            (parseFloat(b.imdb?.imdbRating) || 0) -
-            (parseFloat(a.imdb?.imdbRating) || 0)
-        );
-        break;
-      case "rank_desc":
-        sorted.sort((a, b) => (getMovieRank(b) ?? 0) - (getMovieRank(a) ?? 0));
-        break;
-      case "rank_asc":
-        sorted.sort((a, b) => (getMovieRank(a) ?? 11) - (getMovieRank(b) ?? 11));
-        break;
-      default:
-        sorted.sort((a, b) => {
-          const ka = a.updated_at || a.created_at || "";
-          const kb = b.updated_at || b.created_at || "";
-          if (!ka && !kb) return 0;
-          if (!ka) return 1;
-          if (!kb) return -1;
-          return new Date(kb) - new Date(ka);
-        });
-    }
-    return sorted;
-  }, [indexedMovies, filters, search, sort]);
+  const visible = useMemo(
+    () => sortMovies(filterMovies(indexedMovies, filters, search), sortBy, sortOrder),
+    [indexedMovies, filters, search, sortBy, sortOrder]
+  );
 
   const changeFilter = (key, value) => {
     setFilters((previous) => ({ ...previous, [key]: value }));
@@ -238,24 +193,26 @@ function MovieTracker() {
     setEditStatus(movie.status || "not_seen");
     setEditRating(getPersonalRating(movie));
     setEditComment(movie.comment || "");
-    setEditUpdatedAt(editDateValue(movie.updated_at));
+    setEditWatchedAt(toDateTimeInput(getWatchedAt(movie)));
   };
 
   const closeEdit = useCallback(() => setEditImdbId(null), []);
 
   const saveEdit = async () => {
     if (!editing || saving || deleting) return;
-    setSaving(true);
     const payload = { status: editStatus, comment: editComment };
     if (editRating !== getPersonalRating(editing)) {
       payload.personalRating = editRating;
     }
-    if (editUpdatedAt) {
-      const d = new Date(editUpdatedAt);
-      if (!isNaN(d)) payload.updated_at = d.toISOString();
-    } else {
-      payload.updated_at = new Date().toISOString();
+    if (editWatchedAt !== toDateTimeInput(getWatchedAt(editing))) {
+      const watchedDate = editWatchedAt ? new Date(editWatchedAt) : null;
+      if (watchedDate && Number.isNaN(watchedDate.getTime())) {
+        alert("Enter a valid watched date and time.");
+        return;
+      }
+      payload.watched_at = watchedDate?.toISOString() ?? null;
     }
+    setSaving(true);
     try {
       const res = await fetch(
         `${API_BASE}/api/edit/${encodeURIComponent(editImdbId)}`,
@@ -267,12 +224,9 @@ function MovieTracker() {
         }
       );
       if (res.ok) {
+        const { movie } = await res.json();
         setMovies((prev) =>
-          prev.map((m) =>
-            String(m.imdbId) === String(editImdbId)
-              ? { ...m, ...payload }
-              : m
-          )
+          prev.map((m) => (m.imdbId === editImdbId ? movie : m))
         );
         closeEdit();
       } else {
@@ -325,7 +279,7 @@ function MovieTracker() {
       editStatus !== (editing.status || "not_seen") ||
       editRating !== getPersonalRating(editing) ||
       editComment !== (editing.comment || "") ||
-      editUpdatedAt !== editDateValue(editing.updated_at);
+      editWatchedAt !== toDateTimeInput(getWatchedAt(editing));
     if (hasEdits && !window.confirm("Apply this filter and discard your unsaved changes?")) {
       return;
     }
@@ -425,8 +379,10 @@ function MovieTracker() {
           onFilterChange={changeFilter}
           search={search}
           onSearchChange={setSearch}
-          sort={sort}
-          onSortChange={setSort}
+          sortBy={sortBy}
+          onSortByChange={setSortBy}
+          sortOrder={sortOrder}
+          onSortOrderChange={setSortOrder}
           onClear={clearFilters}
         />
       )}
@@ -586,19 +542,20 @@ function MovieTracker() {
                 value={editComment}
                 onChange={(e) => setEditComment(e.target.value)}
               />
-              <label>Updated at</label>
+              <label htmlFor="movie-watched-at">Watched at</label>
               <input
+                id="movie-watched-at"
                 type="datetime-local"
                 className="edit-datetime"
-                value={editUpdatedAt}
-                onChange={(e) => setEditUpdatedAt(e.target.value)}
+                value={editWatchedAt}
+                onChange={(e) => setEditWatchedAt(e.target.value)}
               />
-              {formatUpdatedAt(editing.updated_at) && (
-                <p className="modal-updated">
-                  Last updated{" "}
-                  <strong>{formatUpdatedAt(editing.updated_at)}</strong>
-                </p>
-              )}
+              <p className="modal-updated">
+                Last updated{" "}
+                <strong>
+                  {formatUpdatedAt(editing.updated_at || editing.created_at) || "Unknown"}
+                </strong>
+              </p>
             </div>
             <div className="modal-actions">
               <button
